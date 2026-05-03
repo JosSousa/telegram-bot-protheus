@@ -1,0 +1,45 @@
+#INCLUDE "PROTHEUS.CH"
+#INCLUDE "RWMAKE.CH"
+#INCLUDE "TBICONN.CH"
+#include 'tlpp-core.th'
+#include 'tlpp-rest.th'
+#Include "RESTFul.ch"
+
+
+
+/*/{Protheus.doc} LISTAEMPRESAS
+description
+@type function
+@version  
+@author Josue Oliveira
+@since 02/05/2026
+/*/
+@Get("/listaempreas")
+User Function LISTAEMPRESAS()
+    cAlias        := GetNextAlias()
+    jResponse     := JsonObject():New()
+    aJson         := {}
+    jQueryString  := Nil
+    jQueryString := oRest:getQueryRequest()
+    BeginSql alias cAlias 
+        SELECT 
+            S.m0_codigo as cod_empresa,
+            S.m0_nome 	AS nome_empresa
+        FROM sys_company S
+        WHERE S.d_e_l_e_t_ = ''
+
+    EndSql
+
+    While (cAlias)->(!EOF())
+
+        Aadd(aJson,JsonObject():new())
+        nPos := Len(aJson)
+        aJson[nPos]['codigo']    := Alltrim((cAlias)->cod_empresa)
+        aJson[nPos]['nome']      := Alltrim((cAlias)->nome_empresa)
+        (cAlias)->(DbSkip())
+    Enddo
+    (cAlias)->(DbCloseArea())
+    jResponse:set(aJson)
+    oRest:setKeyHeaderResponse('Content-Type','application/json')
+    oRest:setResponse(jResponse:toJSON())
+Return .T.

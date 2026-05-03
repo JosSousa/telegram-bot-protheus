@@ -1,0 +1,12 @@
+# dependências
+node_modules/
+
+# variáveis sensíveis
+.env
+
+# logs
+*.log
+
+# arquivos do sistema
+.DS_Store
+Thumbs.db

@@ -1,0 +1,52 @@
+#INCLUDE "PROTHEUS.CH"
+#INCLUDE "RWMAKE.CH"
+#INCLUDE "TBICONN.CH"
+#include 'tlpp-core.th'
+#include 'tlpp-rest.th'
+#Include "RESTFul.ch"
+
+
+
+
+/*/{Protheus.doc} LISTAFILIAIS
+description
+@type function
+@version  
+@author Josue Oliveira
+@since 02/05/2026
+@return variant, return_description
+/*/
+@Get("/listafiliais")
+User Function LISTAFILIAIS()
+    cAlias        := GetNextAlias()
+    jResponse     := JsonObject():New()
+    aJson         := {}
+    jQueryString  := Nil
+    jQueryString := oRest:getQueryRequest()
+    conout(oRest:getQueryRequest())
+    conout("Empresa: " + cEmpAnt)
+    BeginSql alias cAlias 
+        SELECT 
+            S.m0_codfil as cod_filial,
+            S.m0_filial as filial,
+            X.x6_conteud as data_ultimo_fechamento
+        FROM sys_company S LEFT JOIN %table:sx6% X
+            ON X.x6_fil = S.m0_codfil AND X.x6_var = 'MV_ULMES'
+        WHERE S.d_e_l_e_t_ = ''
+        AND S.m0_codigo = %Exp:cEmpAnt%
+    EndSql
+
+    While (cAlias)->(!EOF())
+
+        Aadd(aJson,JsonObject():new())
+        nPos := Len(aJson)
+        aJson[nPos]['codigo']           := Alltrim((cAlias)->cod_filial)
+        aJson[nPos]['nome']             := Alltrim((cAlias)->filial)
+        aJson[nPos]['ultimoFechamento'] := Alltrim((cAlias)->data_ultimo_fechamento)
+        (cAlias)->(DbSkip())
+    Enddo
+    (cAlias)->(DbCloseArea())
+    jResponse:set(aJson)
+    oRest:setKeyHeaderResponse('Content-Type','application/json')
+    oRest:setResponse(jResponse:toJSON())
+Return .T.

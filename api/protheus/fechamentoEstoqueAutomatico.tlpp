@@ -1,0 +1,60 @@
+#INCLUDE "PROTHEUS.CH"
+#INCLUDE "RWMAKE.CH"
+#INCLUDE "TBICONN.CH"
+#include 'tlpp-core.th'
+#include 'tlpp-rest.th'
+#Include "RESTFul.ch"
+
+/*/{Protheus.doc} XFECHAMENTODEESTOQUE
+Funcao que realiza o fechamento de estoque automatico.
+@type function
+@version  1.0.0
+@author Josue Oliveira
+@since 01/05/2026
+@see https://centraldeatendimento.totvs.com/hc/pt-br/articles/15368195042455-Cross-Segmento-Backoffice-Linha-Protheus-SIGAEST-Execauto-para-rotina-Virada-de-Saldos-MATA280
+/*/
+@Post("/fechaestoquemv", params='[{"username":"username","description":"username","in":"query","type":"character","required":true},{"password":"password","description":"password","in":"query","type":"character","required":true}]')
+User Function XFECHAMENTODEESTOQUE()
+    Local aItem := {} //Filial
+    Local aListaFil := {} //Filial
+    Local aParAuto := {} //Execucao Automatica
+    Local cUserNamej := ""
+    Local dDate
+    Local lBat 
+    Local oJourney
+
+    ConOut(Repl("-",80))
+    ConOut(PadC("Fechamento - Virada de Saldos",80))
+    ConOut(PadC("Conectando Ambiente.....",80))
+
+    ConOut(PadC("Ambiente Conectado com Sucesso...",80))
+    ConOut(Repl("-",80))
+
+    //cUserNamej := oRest:getQueryRequest()["username"]//Usuario
+    ConOut(cUserNamej)
+    dDate := CTOD("30/06/2024") //Data do Fechamento
+    lBat := .T. //Define que a rotina será executada em Batch
+    oJourney := JsonObject():new() //Grupo de perguntas
+
+    //Filial
+    aadd(aItem, .T.)
+    aadd(aItem, "01") //filial
+    aadd(aItem, "MATRIZ") //descricao
+    aadd(aItem, " ") //cgc
+    aadd(aItem, .F.)
+
+    aadd(aListaFil, aItem)
+
+    //Execucao Automatica
+    aadd(aParAuto, 2)
+    aadd(aParAuto, 2)
+    aadd(aParAuto, 2)
+    aadd(aParAuto, 2)
+
+    MATA280(lBat,dDate,,,,,,,, aListaFil, aParAuto,, .F., cUserNamej)
+
+    ConOut(Repl("-",80))
+    ConOut(PadC("Fechamento - Virada de Saldos CONCLUIDO",80))
+    ConOut(PadC("Encerrando Ambiente.....",80))
+
+Return
