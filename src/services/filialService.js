@@ -18,6 +18,7 @@ async function listarFiliais(empresa) {
   return data.map(filial => ({
     codigo: filial.codigo || filial.FILIAL,
     nome: filial.nome || filial.NOME,
+    cnpj: filial.cnpj || filial.CNPJ,
     ultimoFechamento: filial.ultimoFechamento || filial.ULTIMO_FECHAMENTO
   }));
 }

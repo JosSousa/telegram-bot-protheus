@@ -29,6 +29,7 @@ User Function LISTAFILIAIS()
         SELECT 
             S.m0_codfil as cod_filial,
             S.m0_filial as filial,
+	        S.m0_cgc    as cnpj,
             X.x6_conteud as data_ultimo_fechamento
         FROM sys_company S LEFT JOIN %table:sx6% X
             ON X.x6_fil = S.m0_codfil AND X.x6_var = 'MV_ULMES'
@@ -42,6 +43,7 @@ User Function LISTAFILIAIS()
         nPos := Len(aJson)
         aJson[nPos]['codigo']           := Alltrim((cAlias)->cod_filial)
         aJson[nPos]['nome']             := Alltrim((cAlias)->filial)
+        aJson[nPos]['cnpj']             := Alltrim((cAlias)->cnpj)
         aJson[nPos]['ultimoFechamento'] := Alltrim((cAlias)->data_ultimo_fechamento)
         (cAlias)->(DbSkip())
     Enddo

@@ -1,5 +1,5 @@
 const TelegramBot = require('node-telegram-bot-api');
-const { TELEGRAM_TOKEN } = require('../config/env');
+const { TELEGRAM_TOKEN, TELEGRAM_ALLOWED_USERS } = require('../config/env');
 const { fecharEstoque } = require('../services/protheusService');
 const { listarEmpresas } = require('../services/empresaService');
 const { listarFiliais } = require('../services/filialService');
@@ -8,24 +8,81 @@ const bot = new TelegramBot(TELEGRAM_TOKEN, { polling: true });
 
 const userState = {};
 
-function formatarData(data) {
-  if (!data || data.length !== 8) return 'Sem data';
+function usuarioAutorizado(userId) {
+  return TELEGRAM_ALLOWED_USERS.includes(userId);
+}
 
-  const ano = data.substring(0, 4);
-  const mes = data.substring(4, 6);
-  const dia = data.substring(6, 8);
+function formatarData(data) {
+  if (!data || String(data).length !== 8) return 'Sem data';
+
+  const dataString = String(data);
+  const ano = dataString.substring(0, 4);
+  const mes = dataString.substring(4, 6);
+  const dia = dataString.substring(6, 8);
 
   return `${dia}/${mes}/${ano}`;
 }
 
-function startBot() {
+function converterDataParaApi(dataBR) {
+  const [dia, mes, ano] = dataBR.split('/');
+  return `${ano}${mes}${dia}`;
+}
 
-  // 🚀 START
+function calcularProximoFechamento(ultimoFechamento) {
+  const data = String(ultimoFechamento);
+
+  if (!data || data.length !== 8) return null;
+
+  const ano = Number(data.substring(0, 4));
+  const mes = Number(data.substring(4, 6));
+
+  const ultimoDiaMesSeguinte = new Date(ano, mes + 1, 0);
+
+  const dia = String(ultimoDiaMesSeguinte.getDate()).padStart(2, '0');
+  const mesNovo = String(ultimoDiaMesSeguinte.getMonth() + 1).padStart(2, '0');
+  const anoNovo = ultimoDiaMesSeguinte.getFullYear();
+
+  return `${dia}/${mesNovo}/${anoNovo}`;
+}
+
+function dataValidaBR(data) {
+  return /^\d{2}\/\d{2}\/\d{4}$/.test(data);
+}
+
+function montarMensagemConfirmacao(state) {
+  return `Confirmar fechamento?\n\nEmpresa: ${state.empresa}\nFilial: ${state.filial} - ${state.nomeFilial}\nCNPJ: ${state.cnpj || 'Não informado'}\nData fechamento: ${state.dataFechamento}`;
+}
+
+function tecladoConfirmacao() {
+  return {
+    reply_markup: {
+      inline_keyboard: [
+        [
+          { text: '✅ Confirmar', callback_data: 'CONFIRMAR' },
+          { text: '❌ Cancelar', callback_data: 'CANCELAR' }
+        ]
+      ]
+    }
+  };
+}
+
+function startBot() {
+  bot.onText(/\/me/, (msg) => {
+    bot.sendMessage(msg.chat.id, `Seu ID Telegram é: ${msg.from.id}`);
+  });
+
   bot.onText(/\/start/, async (msg) => {
     const chatId = msg.chat.id;
 
+    if (!usuarioAutorizado(msg.from.id)) {
+      return bot.sendMessage(
+        chatId,
+        `⛔ Acesso não autorizado.\n\nSeu ID Telegram é: ${msg.from.id}`
+      );
+    }
+
     try {
-      bot.sendMessage(chatId, '🔎 Buscando empresas...');
+      await bot.sendMessage(chatId, '🔎 Buscando empresas...');
 
       const empresas = await listarEmpresas();
 
@@ -35,47 +92,86 @@ function startBot() {
 
       userState[chatId] = { step: 'ASK_EMPRESA' };
 
-      const keyboard = empresas.map(emp => ([
+      const keyboard = empresas.map((emp) => ([
         {
           text: `${emp.codigo} - ${emp.nome}`,
           callback_data: `EMPRESA_${emp.codigo}`
         }
       ]));
 
-      bot.sendMessage(chatId, 'Selecione a empresa:', {
+      return bot.sendMessage(chatId, 'Selecione a empresa:', {
         reply_markup: {
           inline_keyboard: keyboard
         }
       });
 
     } catch (error) {
-      bot.sendMessage(chatId, '❌ Erro ao buscar empresas');
+      console.error('Erro ao buscar empresas:', error.response?.data || error.message);
+      return bot.sendMessage(chatId, '❌ Erro ao buscar empresas');
     }
   });
 
-  // 🔘 clique nos botões
-  bot.on('callback_query', async (query) => {
-    const chatId = query.message.chat.id;
-    const action = query.data;
+  bot.on('message', async (msg) => {
+    const chatId = msg.chat.id;
+    const texto = msg.text;
+
+    if (!texto || texto.startsWith('/')) return;
 
     const state = userState[chatId];
     if (!state) return;
 
-    // ❌ cancelar
-    if (action === 'CANCELAR') {
-      delete userState[chatId];
-      bot.sendMessage(chatId, 'Operação cancelada.');
-      return bot.answerCallbackQuery(query.id);
+    if (state.step === 'DIGITAR_DATA_FECHAMENTO') {
+      if (!dataValidaBR(texto)) {
+        return bot.sendMessage(
+          chatId,
+          'Data inválida. Informe no formato DD/MM/AAAA.\nExemplo: 30/06/2024'
+        );
+      }
+
+      state.dataFechamento = texto;
+      state.step = 'CONFIRM';
+
+      return bot.sendMessage(
+        chatId,
+        montarMensagemConfirmacao(state),
+        tecladoConfirmacao()
+      );
+    }
+  });
+
+  bot.on('callback_query', async (query) => {
+    const chatId = query.message.chat.id;
+    const userId = query.from.id;
+    const action = query.data;
+
+    if (!usuarioAutorizado(userId)) {
+      return bot.answerCallbackQuery(query.id, {
+        text: 'Acesso não autorizado',
+        show_alert: true
+      });
     }
 
-    // 🏢 seleção da empresa → buscar filiais
+    const state = userState[chatId];
+
+    if (!state) {
+      await bot.answerCallbackQuery(query.id);
+      return bot.sendMessage(chatId, 'Sessão expirada. Envie /start para começar novamente.');
+    }
+
+    if (action === 'CANCELAR') {
+      delete userState[chatId];
+      await bot.answerCallbackQuery(query.id);
+      return bot.sendMessage(chatId, 'Operação cancelada.');
+    }
+
     if (action.startsWith('EMPRESA_')) {
-      const empresa = action.split('_')[1];
+      const empresa = action.replace('EMPRESA_', '');
 
       state.empresa = empresa;
       state.step = 'ASK_FILIAL';
 
-      bot.sendMessage(chatId, '🔎 Buscando filiais...');
+      await bot.answerCallbackQuery(query.id);
+      await bot.sendMessage(chatId, '🔎 Buscando filiais...');
 
       try {
         const filiais = await listarFiliais(empresa);
@@ -84,78 +180,123 @@ function startBot() {
           return bot.sendMessage(chatId, 'Nenhuma filial encontrada.');
         }
 
-        const keyboard = filiais.map(f => {
+        state.filiais = filiais;
+
+        const keyboard = filiais.map((f) => {
           const dataFormatada = formatarData(f.ultimoFechamento);
 
           return [
             {
-              text: `${f.codigo} - ${f.nome} (Último fechamento: ${dataFormatada})`,
+              text: `${f.codigo} - ${f.nome} | Último: ${dataFormatada}`,
               callback_data: `FILIAL_${f.codigo}`
             }
           ];
         });
 
-        bot.sendMessage(chatId, 'Selecione a filial:', {
+        return bot.sendMessage(chatId, 'Selecione a filial:', {
           reply_markup: {
             inline_keyboard: keyboard
           }
         });
 
       } catch (error) {
-        bot.sendMessage(chatId, '❌ Erro ao buscar filiais');
+        console.error('Erro ao buscar filiais:', error.response?.data || error.message);
+        return bot.sendMessage(chatId, '❌ Erro ao buscar filiais');
       }
-
-      return bot.answerCallbackQuery(query.id);
     }
 
-    // 🏬 seleção da filial → confirmação
     if (action.startsWith('FILIAL_')) {
-      const filial = action.split('_')[1];
+      const filial = action.replace('FILIAL_', '');
+
+      const filialSelecionada = state.filiais.find(
+        (f) => String(f.codigo) === String(filial)
+      );
+
+      if (!filialSelecionada) {
+        await bot.answerCallbackQuery(query.id);
+        return bot.sendMessage(chatId, 'Filial não encontrada. Envie /start para tentar novamente.');
+      }
+
+      const proximoFechamento = calcularProximoFechamento(
+        filialSelecionada.ultimoFechamento
+      );
 
       state.filial = filial;
-      state.step = 'CONFIRM';
+      state.nomeFilial = filialSelecionada.nome;
+      state.cnpj = filialSelecionada.cnpj;
+      state.ultimoFechamento = filialSelecionada.ultimoFechamento;
+      state.dataFechamento = proximoFechamento;
+      state.step = 'CONFIRMAR_DATA';
 
-      bot.sendMessage(
+      await bot.answerCallbackQuery(query.id);
+
+      return bot.sendMessage(
         chatId,
-        `Confirmar fechamento?\nEmpresa: ${state.empresa}\nFilial: ${filial}`,
+        `Filial selecionada:\n\n${filial} - ${filialSelecionada.nome}\nCNPJ: ${filialSelecionada.cnpj || 'Não informado'}\nÚltimo fechamento: ${formatarData(filialSelecionada.ultimoFechamento)}\n\nPróximo fechamento disponível: ${proximoFechamento}\n\nEssa data está correta?`,
         {
           reply_markup: {
             inline_keyboard: [
               [
-                { text: '✅ Confirmar', callback_data: 'CONFIRMAR' },
+                { text: '✅ Sim, continuar', callback_data: 'CONFIRMAR_DATA' }
+              ],
+              [
+                { text: '✏️ Digitar outra data', callback_data: 'DIGITAR_DATA' },
                 { text: '❌ Cancelar', callback_data: 'CANCELAR' }
               ]
             ]
           }
         }
       );
-
-      return bot.answerCallbackQuery(query.id);
     }
 
-    // ✅ confirmação final
+    if (action === 'DIGITAR_DATA') {
+      state.step = 'DIGITAR_DATA_FECHAMENTO';
+
+      await bot.answerCallbackQuery(query.id);
+
+      return bot.sendMessage(
+        chatId,
+        'Informe a data do fechamento no formato DD/MM/AAAA.\nExemplo: 30/06/2024'
+      );
+    }
+
+    if (action === 'CONFIRMAR_DATA') {
+      state.step = 'CONFIRM';
+
+      await bot.answerCallbackQuery(query.id);
+
+      return bot.sendMessage(
+        chatId,
+        montarMensagemConfirmacao(state),
+        tecladoConfirmacao()
+      );
+    }
+
     if (action === 'CONFIRMAR') {
+      await bot.answerCallbackQuery(query.id);
+
       try {
-        bot.sendMessage(chatId, '⏳ Processando...');
+        await bot.sendMessage(chatId, '⏳ Processando...');
 
         const result = await fecharEstoque({
           empresa: state.empresa,
-          filial: state.filial
+          filial: state.filial,
+          cnpj: state.cnpj,
+          dataFechamento: converterDataParaApi(state.dataFechamento)
         });
 
-        bot.sendMessage(
+        await bot.sendMessage(
           chatId,
           result?.resposta || '✅ Fechamento realizado com sucesso!'
         );
 
       } catch (error) {
-        bot.sendMessage(chatId, '❌ Erro ao executar operação');
+        console.error('Erro ao executar fechamento:', error.response?.data || error.message);
+        await bot.sendMessage(chatId, '❌ Erro ao executar operação');
       }
 
       delete userState[chatId];
     }
-
-    bot.answerCallbackQuery(query.id);
   });
 }
 

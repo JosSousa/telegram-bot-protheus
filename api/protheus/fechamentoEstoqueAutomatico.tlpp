@@ -13,15 +13,17 @@ Funcao que realiza o fechamento de estoque automatico.
 @since 01/05/2026
 @see https://centraldeatendimento.totvs.com/hc/pt-br/articles/15368195042455-Cross-Segmento-Backoffice-Linha-Protheus-SIGAEST-Execauto-para-rotina-Virada-de-Saldos-MATA280
 /*/
-@Post("/fechaestoquemv", params='[{"username":"username","description":"username","in":"query","type":"character","required":true},{"password":"password","description":"password","in":"query","type":"character","required":true}]')
-User Function XFECHAMENTODEESTOQUE()
+@Post("/fechaestoque", params='[{"username":"username","description":"username","in":"query","type":"character","required":true},{"password":"password","description":"password","in":"query","type":"character","required":true}]')
+User Function FECHAMENTODEESTOQUE()
     Local aItem := {} //Filial
     Local aListaFil := {} //Filial
     Local aParAuto := {} //Execucao Automatica
-    Local cUserNamej := ""
+    Local cUserName := ""
     Local dDate
     Local lBat 
     Local oJourney
+    Local oJson := JsonObject():New()
+    oJson:FromJson(oRest:GetBodyRequest())
 
     ConOut(Repl("-",80))
     ConOut(PadC("Fechamento - Virada de Saldos",80))
@@ -30,17 +32,15 @@ User Function XFECHAMENTODEESTOQUE()
     ConOut(PadC("Ambiente Conectado com Sucesso...",80))
     ConOut(Repl("-",80))
 
-    //cUserNamej := oRest:getQueryRequest()["username"]//Usuario
-    ConOut(cUserNamej)
-    dDate := CTOD("30/06/2024") //Data do Fechamento
+    cUserName := "JOSUEOLIVEIRA"
+    dDate := StoD(oJson["datafechamento"]) //Data do Fechamento
     lBat := .T. //Define que a rotina será executada em Batch
     oJourney := JsonObject():new() //Grupo de perguntas
-
     //Filial
     aadd(aItem, .T.)
-    aadd(aItem, "01") //filial
+    aadd(aItem, oJson["filial"]) //filial
     aadd(aItem, "MATRIZ") //descricao
-    aadd(aItem, " ") //cgc
+    aadd(aItem, oJson["cnpj"]) //cgc
     aadd(aItem, .F.)
 
     aadd(aListaFil, aItem)
@@ -51,7 +51,7 @@ User Function XFECHAMENTODEESTOQUE()
     aadd(aParAuto, 2)
     aadd(aParAuto, 2)
 
-    MATA280(lBat,dDate,,,,,,,, aListaFil, aParAuto,, .F., cUserNamej)
+    MATA280(lBat,dDate,,,,,,,, aListaFil, aParAuto,, .F., cUserName)
 
     ConOut(Repl("-",80))
     ConOut(PadC("Fechamento - Virada de Saldos CONCLUIDO",80))
