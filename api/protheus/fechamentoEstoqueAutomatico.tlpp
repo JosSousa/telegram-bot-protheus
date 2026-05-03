@@ -15,6 +15,10 @@ Funcao que realiza o fechamento de estoque automatico.
 /*/
 @Post("/fechaestoque", params='[{"username":"username","description":"username","in":"query","type":"character","required":true},{"password":"password","description":"password","in":"query","type":"character","required":true}]')
 User Function FECHAMENTODEESTOQUE()
+    Local cServer   := Alltrim(GetNewPar("MV_ZSERVKI"," "))
+    Local cEmail    := Alltrim(GetNewPar("MV_ZWORKFL"," "))
+    Local cPass     := Alltrim(GetNewPar("MV_ZWORKPA"," "))
+	Local cEmailFr  := Alltrim(GetNewPar("MV_ZWFFROM"," "))
     Local aItem := {} //Filial
     Local aListaFil := {} //Filial
     Local aParAuto := {} //Execucao Automatica
@@ -57,4 +61,29 @@ User Function FECHAMENTODEESTOQUE()
     ConOut(PadC("Fechamento - Virada de Saldos CONCLUIDO",80))
     ConOut(PadC("Encerrando Ambiente.....",80))
 
+    cTituloEmail := "Virada de saldos"
+    cMailFinAut := ""
+    cMailFinAut += "<center><table border=0 width=90%><tr>"
+    cMailFinAut += "<td width=20%><img src=''></td> "
+    cMailFinAut += "<td align=center width=90%><font size=3 face='verdana,arial' Color=#0000cc><b>"
+    cMailFinAut += "<br></font></b>"
+    cMailFinAut += "</td></tr></table><hr width=90%>"
+    cMailFinAut += "<font size=3 face='verdana,arial' Color=black><b>Virada de Saldos<br></font></b><hr width=90%><br>"
+    cMailFinAut += "<table border=0 width=90%>"
+    cMailFinAut += "<tr align=center>"
+
+    cMailFinAut += "<td align=center><font size=2 face='verdana,arial' Color=black><b>EMPRESA</b></font></td>"
+    cMailFinAut += "<td align=center><font size=2 face='verdana,arial' Color=black><b>FILIAL</b></font></td>"
+    cMailFinAut += "<td align=center><font size=2 face='verdana,arial' Color=black><b>USUARIO</b></font></td>"
+    cMailFinAut += "<br></tr>"
+
+
+    cMailFinAut+= "<tr align=center>"
+    cMailFinAut+= "<td align=center><font size=1 face='verdana,arial' Color=black>"+cEmpAnt+"</font></td>" // EMPRESA
+    cMailFinAut+= "<td align=center><font size=1 face='verdana,arial' Color=black>"+oJson["filial"]+"</font></td>" // FILIAL
+    cMailFinAut+= "<td align=center><font size=1 face='verdana,arial' Color=black>"+cUserName+"</font></td>" // USUARIO
+    cMailFinAut+= "</tr>"
+
+    cMailFinAut += "</table><br>"
+    U_ENVMAIL("josue55471@yahoo.com","","",cTituloEmail,"",cMailFinAut,.T., cServer, cEmail, cPass, cEmailFr)
 Return

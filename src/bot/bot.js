@@ -187,7 +187,7 @@ function startBot() {
 
           return [
             {
-              text: `${f.codigo} - ${f.nome} | Último: ${dataFormatada}`,
+              text: `${f.codigo} - ${f.nome} | Último fechamento: ${dataFormatada}`,
               callback_data: `FILIAL_${f.codigo}`
             }
           ];
@@ -275,25 +275,36 @@ function startBot() {
     if (action === 'CONFIRMAR') {
       await bot.answerCallbackQuery(query.id);
 
-      try {
-        await bot.sendMessage(chatId, '⏳ Processando...');
+      const empresa = state.empresa;
+      const filial = state.filial;
+      const nomeFilial = state.nomeFilial;
+      const cnpj = state.cnpj;
+      const dataFechamentoChat = state.dataFechamento;
+      const dataFechamentoApi = converterDataParaApi(state.dataFechamento);
 
-        const result = await fecharEstoque({
-          empresa: state.empresa,
-          filial: state.filial,
-          cnpj: state.cnpj,
-          dataFechamento: converterDataParaApi(state.dataFechamento)
+      await bot.sendMessage(
+        chatId,
+        `🚀 Fechamento iniciado!\n\nEmpresa: ${empresa}\nFilial: ${filial} - ${nomeFilial}\nCNPJ: ${cnpj}\nData: ${dataFechamentoChat}\n\nVocê será avisado aqui quando finalizar.`
+      );
+
+      fecharEstoque({
+        empresa,
+        filial,
+        cnpj,
+        dataFechamento: dataFechamentoApi
+      })
+        .then(async (result) => {
+          await bot.sendMessage(
+            chatId,
+            result?.resposta || `✅ Fechamento finalizado!\n\nEmpresa: ${empresa}\nFilial: ${filial} - ${nomeFilial}`
+          );
+        })
+        .catch(async (error) => {
+          await bot.sendMessage(
+            chatId,
+            `❌ Erro no fechamento.\n\nEmpresa: ${empresa}\nFilial: ${filial} - ${nomeFilial}\nErro: ${error.response?.data?.message || error.message}`
+          );
         });
-
-        await bot.sendMessage(
-          chatId,
-          result?.resposta || '✅ Fechamento realizado com sucesso!'
-        );
-
-      } catch (error) {
-        console.error('Erro ao executar fechamento:', error.response?.data || error.message);
-        await bot.sendMessage(chatId, '❌ Erro ao executar operação');
-      }
 
       delete userState[chatId];
     }

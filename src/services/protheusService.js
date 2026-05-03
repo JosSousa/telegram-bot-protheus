@@ -10,7 +10,7 @@ async function fecharEstoque({ empresa, filial,cnpj, dataFechamento }) {
       datafechamento: dataFechamento // YYYYMMDD
     },
     {
-      timeout: 5000,
+      timeout: 3600000,
       headers: {
         tenantid: empresa
       },
@@ -20,8 +20,6 @@ async function fecharEstoque({ empresa, filial,cnpj, dataFechamento }) {
       }
     }
   );
-  console.log('filial', filial);
-  console.log('dataFechamento', dataFechamento);
   return response.data;
 }
 
