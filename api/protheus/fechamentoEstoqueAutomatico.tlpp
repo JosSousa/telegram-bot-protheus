@@ -13,7 +13,7 @@ Funcao que realiza o fechamento de estoque automatico.
 @since 01/05/2026
 @see https://centraldeatendimento.totvs.com/hc/pt-br/articles/15368195042455-Cross-Segmento-Backoffice-Linha-Protheus-SIGAEST-Execauto-para-rotina-Virada-de-Saldos-MATA280
 /*/
-@Post("/fechaestoque", params='[{"username":"username","description":"username","in":"query","type":"character","required":true},{"password":"password","description":"password","in":"query","type":"character","required":true}]')
+@Post("/fechaEstoque", params='[{"username":"username","description":"username","in":"query","type":"character","required":true},{"password":"password","description":"password","in":"query","type":"character","required":true}]')
 User Function FECHAMENTODEESTOQUE()
     Local cServer   := Alltrim(GetNewPar("MV_ZSERVKI"," "))
     Local cEmail    := Alltrim(GetNewPar("MV_ZWORKFL"," "))

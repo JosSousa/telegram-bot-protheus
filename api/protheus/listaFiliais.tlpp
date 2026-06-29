@@ -16,7 +16,7 @@ description
 @since 02/05/2026
 @return variant, return_description
 /*/
-@Get("/listafiliais")
+@Get("/listaFiliais")
 User Function LISTAFILIAIS()
     cAlias        := GetNextAlias()
     jResponse     := JsonObject():New()

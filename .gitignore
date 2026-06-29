@@ -10,3 +10,4 @@ node_modules/
 # arquivos do sistema
 .DS_Store
 Thumbs.db
+.vsCode

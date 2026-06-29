@@ -14,7 +14,7 @@ description
 @author Josue Oliveira
 @since 02/05/2026
 /*/
-@Get("/listaempreas")
+@Get("/listaEmpresas")
 User Function LISTAEMPRESAS()
     cAlias        := GetNextAlias()
     jResponse     := JsonObject():New()
