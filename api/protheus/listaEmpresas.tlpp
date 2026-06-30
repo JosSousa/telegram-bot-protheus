@@ -22,7 +22,7 @@ User Function LISTAEMPRESAS()
     jQueryString  := Nil
     jQueryString := oRest:getQueryRequest()
     BeginSql alias cAlias 
-        SELECT 
+        SELECT DISTINCT
             S.m0_codigo as cod_empresa,
             S.m0_nome 	AS nome_empresa
         FROM sys_company S
