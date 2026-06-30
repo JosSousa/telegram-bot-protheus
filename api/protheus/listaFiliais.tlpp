@@ -26,7 +26,7 @@ User Function LISTAFILIAIS()
     conout(oRest:getQueryRequest())
     conout("Empresa: " + cEmpAnt)
     BeginSql alias cAlias 
-        SELECT 
+        SELECT DISTINCT
             S.m0_codfil as cod_filial,
             S.m0_filial as filial,
 	        S.m0_cgc    as cnpj,
