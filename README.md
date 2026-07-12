@@ -9,6 +9,7 @@ Bot desenvolvido em Node.js para automatizar o processo de **fechamento de estoq
 - 🔐 Controle de acesso por usuário Telegram
 - 🔐 Cadastro do Telegram ID pelo e-mail do funcionário no Protheus
 - 🔁 Troca de Telegram ID com validação por código no e-mail
+- 👤 Fechamento executado com o usuário Protheus vinculado ao funcionário
 - 🧭 Menu de funcionalidades após validação do usuário
 - ❌ Cancelamento do processo atual a qualquer momento antes da confirmação final
 - 🚪 Finalização do chat iniciado
@@ -160,7 +161,13 @@ datafechamento: <YYYYMMDD>
 
 ## 📌 Body enviado
 
-{}
+{
+  "filial": "01",
+  "nomeFilial": "Matriz",
+  "cnpj": "12345678000199",
+  "datafechamento": "20240630",
+  "usuarioProtheus": "USUARIO"
+}
 
 ---
 

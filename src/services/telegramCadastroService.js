@@ -29,7 +29,8 @@ function normalizarFuncionario(data) {
     matricula: funcionario.matricula || funcionario.RA_MAT,
     nome: funcionario.nome || funcionario.RA_NOME,
     email: funcionario.email || funcionario.RA_EMAIL,
-    telegramId: funcionario.telegramId || funcionario.RA_XTELID
+    telegramId: funcionario.telegramId || funcionario.RA_XTELID,
+    usuarioProtheus: funcionario.usuarioProtheus || funcionario.USR_CODIGO
   };
 }
 

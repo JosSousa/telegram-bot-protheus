@@ -22,6 +22,16 @@ function usuarioAutorizadoLocal(userId) {
 }
 
 async function buscarUsuarioAutorizado(userId) {
+  const funcionario = await buscarFuncionarioPorTelegramId(userId);
+
+  if (funcionario) {
+    return {
+      autorizado: true,
+      origem: 'protheus',
+      ...funcionario
+    };
+  }
+
   if (usuarioAutorizadoLocal(userId)) {
     return {
       autorizado: true,
@@ -31,17 +41,7 @@ async function buscarUsuarioAutorizado(userId) {
     };
   }
 
-  const funcionario = await buscarFuncionarioPorTelegramId(userId);
-
-  if (!funcionario) {
-    return null;
-  }
-
-  return {
-    autorizado: true,
-    origem: 'protheus',
-    ...funcionario
-  };
+  return null;
 }
 
 function gerarCodigoCadastro() {
@@ -97,7 +97,7 @@ function dataValidaBR(data) {
 }
 
 function montarMensagemConfirmacao(state) {
-  return `Confirmar fechamento?\n\nEmpresa: ${state.empresa}\nFilial: ${state.filial} - ${state.nomeFilial}\nCNPJ: ${state.cnpj || 'Não informado'}\nData fechamento: ${state.dataFechamento}`;
+  return `Confirmar fechamento?\n\nEmpresa: ${state.empresa}\nFilial: ${state.filial} - ${state.nomeFilial}\nCNPJ: ${state.cnpj || 'Não informado'}\nData fechamento: ${state.dataFechamento}\nUsuário Protheus: ${state.usuario?.usuarioProtheus || 'Não identificado'}`;
 }
 
 function botoesControleSessao({ mostrarCancelar = true } = {}) {
@@ -516,6 +516,14 @@ function startBot() {
       state.cnpj = filialSelecionada.cnpj;
       state.ultimoFechamento = filialSelecionada.ultimoFechamento;
       state.dataFechamento = proximoFechamento;
+
+      if (!state.nomeFilial) {
+        return bot.sendMessage(
+          chatId,
+          '❌ A API de filiais não retornou o nome da filial. Verifique o campo nome/filial retornado por listaFiliais antes de continuar.'
+        );
+      }
+
       state.step = 'CONFIRMAR_DATA';
 
       await bot.answerCallbackQuery(query.id);
@@ -577,10 +585,18 @@ function startBot() {
       const dataFechamentoChat = state.dataFechamento;
       const dataFechamentoApi = converterDataParaApi(state.dataFechamento);
       const usuarioSessao = state.usuario || usuario;
+      const usuarioProtheus = usuarioSessao?.usuarioProtheus;
+
+      if (!usuarioProtheus) {
+        return bot.sendMessage(
+          chatId,
+          '❌ Não encontrei um usuário Protheus vinculado ao seu funcionário. Verifique o vínculo em SYS_USR_VINCFUNC antes de continuar.'
+        );
+      }
 
       await bot.sendMessage(
         chatId,
-        `🚀 Fechamento iniciado!\n\nEmpresa: ${empresa}\nFilial: ${filial} - ${nomeFilial}\nCNPJ: ${cnpj}\nData: ${dataFechamentoChat}\n\nVocê será avisado aqui quando finalizar.`,
+        `🚀 Fechamento iniciado!\n\nEmpresa: ${empresa}\nFilial: ${filial} - ${nomeFilial}\nCNPJ: ${cnpj}\nData: ${dataFechamentoChat}\nUsuário Protheus: ${usuarioProtheus}\n\nVocê será avisado aqui quando finalizar.`,
         {
           reply_markup: {
             inline_keyboard: adicionarControlesSessao([], { mostrarCancelar: false })
@@ -591,8 +607,10 @@ function startBot() {
       fecharEstoque({
         empresa,
         filial,
+        nomeFilial,
         cnpj,
-        dataFechamento: dataFechamentoApi
+        dataFechamento: dataFechamentoApi,
+        usuarioProtheus
       })
         .then(async (result) => {
           await bot.sendMessage(

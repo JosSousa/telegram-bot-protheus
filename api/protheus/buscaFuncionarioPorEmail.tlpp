@@ -27,7 +27,13 @@ User Function BUSCAFUNCIONARIOPOREMAIL()
     cEmail := Alltrim(oJson["email"])
     
     BeginSql alias cAlias
-        SELECT A.RA_FILIAL,A.RA_MAT,A.RA_NOME,A.RA_CIC,A.RA_EMAIL,A.RA_XTELID FROM %TABLE:SRA% A
+        SELECT A.RA_FILIAL,A.RA_MAT,A.RA_NOME,A.RA_CIC,A.RA_EMAIL,A.RA_XTELID,Y.USR_CODIGO FROM %TABLE:SRA% A
+        LEFT JOIN SYS_USR_VINCFUNC X
+            ON X.USR_CODFUNC = A.RA_MAT
+            AND X.D_E_L_E_T_ = ''
+        LEFT JOIN SYS_USR Y
+            ON Y.USR_ID = X.USR_ID
+            AND Y.D_E_L_E_T_ = ''
         WHERE UPPER(A.RA_EMAIL) = UPPER(%Exp:cEmail%)
         AND A.RA_DEMISSA = ''
         AND A.D_E_L_E_T_ = ''
@@ -36,12 +42,13 @@ User Function BUSCAFUNCIONARIOPOREMAIL()
     While (cAlias)->(!EOF())
         Aadd(aJson,JsonObject():new())
         nPos := Len(aJson)
-        aJson[nPos]['filial']     := Alltrim((cAlias)->RA_FILIAL)
-        aJson[nPos]['matricula']  := Alltrim((cAlias)->RA_MAT)
-        aJson[nPos]['nome']       := Alltrim((cAlias)->RA_NOME)
-        aJson[nPos]['cpf']        := Alltrim((cAlias)->RA_CIC)
-        aJson[nPos]['email']      := Alltrim((cAlias)->RA_EMAIL)
-        aJson[nPos]['telegramId'] := Alltrim((cAlias)->RA_XTELID)
+        aJson[nPos]['filial']           := Alltrim((cAlias)->RA_FILIAL)
+        aJson[nPos]['matricula']        := Alltrim((cAlias)->RA_MAT)
+        aJson[nPos]['nome']             := Alltrim((cAlias)->RA_NOME)
+        aJson[nPos]['cpf']              := Alltrim((cAlias)->RA_CIC)
+        aJson[nPos]['email']            := Alltrim((cAlias)->RA_EMAIL)
+        aJson[nPos]['telegramId']       := Alltrim((cAlias)->RA_XTELID)
+        aJson[nPos]['usuarioProtheus']  := Alltrim((cAlias)->USR_CODIGO)
         (cAlias)->(DbSkip())
     Enddo
 
@@ -77,7 +84,13 @@ User Function BUSCAFUNCIONARIOPORTLG()
     EndIf
 
     BeginSql alias cAlias
-        SELECT A.RA_FILIAL,A.RA_MAT,A.RA_NOME,A.RA_CIC,A.RA_EMAIL,A.RA_XTELID FROM %TABLE:SRA% A
+        SELECT A.RA_FILIAL,A.RA_MAT,A.RA_NOME,A.RA_CIC,A.RA_EMAIL,A.RA_XTELID,Y.USR_CODIGO FROM %TABLE:SRA% A
+        LEFT JOIN SYS_USR_VINCFUNC X
+            ON X.USR_CODFUNC = A.RA_MAT
+            AND X.D_E_L_E_T_ = ''
+        LEFT JOIN SYS_USR Y
+            ON Y.USR_ID = X.USR_ID
+            AND Y.D_E_L_E_T_ = ''
         WHERE A.RA_XTELID = %Exp:cTelegramId%
         AND A.RA_DEMISSA = ''
         AND A.D_E_L_E_T_ = ''
@@ -91,6 +104,7 @@ User Function BUSCAFUNCIONARIOPORTLG()
         jResponse['cpf']        := Alltrim((cAlias)->RA_CIC)
         jResponse['email']      := Alltrim((cAlias)->RA_EMAIL)
         jResponse['telegramId'] := Alltrim((cAlias)->RA_XTELID)
+        jResponse['usuarioProtheus'] := Alltrim((cAlias)->USR_CODIGO)
     EndIf
 
     (cAlias)->(DbCloseArea())

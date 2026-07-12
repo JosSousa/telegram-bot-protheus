@@ -13,6 +13,7 @@ Funcao que realiza o fechamento de estoque automatico.
 @since 01/05/2026
 @email josuesousaoliveira@outlook.com
 @see https://centraldeatendimento.totvs.com/hc/pt-br/articles/15368195042455-Cross-Segmento-Backoffice-Linha-Protheus-SIGAEST-Execauto-para-rotina-Virada-de-Saldos-MATA280
+@see https://centraldeatendimento.totvs.com/hc/pt-br/articles/1500010494141-Cross-Segmento-Backoffice-Linha-Protheus-SIGAEST-MATA330-Exemplo-pr%C3%A1tico-de-Execu%C3%A7%C3%A3o-Autom%C3%A1tica-da-Rotina
 /*/
 @Post("/fechaEstoque", params='[{"username":"username","description":"username","in":"query","type":"character","required":true},{"password":"password","description":"password","in":"query","type":"character","required":true}]')
 User Function FECHAMENTODEESTOQUE()
@@ -24,6 +25,7 @@ User Function FECHAMENTODEESTOQUE()
     Local aListaFil := {} //Filial
     Local aParAuto := {} //Execucao Automatica
     Local cUserName := ""
+    Local cNomeFilial := ""
     Local dDate
     Local lBat 
     Local oJourney
@@ -37,14 +39,32 @@ User Function FECHAMENTODEESTOQUE()
     ConOut(PadC("Ambiente Conectado com Sucesso...",80))
     ConOut(Repl("-",80))
 
-    cUserName := "JOSUEOLIVEIRA"
+    If ValType(oJson["usuarioProtheus"]) == "C"
+        cUserName := Alltrim(oJson["usuarioProtheus"])
+    EndIf
+
+    If Empty(cUserName)
+        oRest:setStatusCode(400)
+        oRest:setResponse('{"success":false,"message":"usuarioProtheus nao informado."}')
+        Return .T.
+    EndIf
+    If ValType(oJson["nomeFilial"]) == "C"
+        cNomeFilial := Alltrim(oJson["nomeFilial"])
+    EndIf
+
+    If Empty(cNomeFilial)
+        oRest:setStatusCode(400)
+        oRest:setResponse('{"success":false,"message":"nomeFilial nao informado."}')
+        Return .T.
+    EndIf
+
     dDate := StoD(oJson["datafechamento"]) //Data do Fechamento
-    lBat := .T. //Define que a rotina será executada em Batch
+    lBat := .T. //Define que a rotina serï¿½ executada em Batch
     oJourney := JsonObject():new() //Grupo de perguntas
     //Filial
     aadd(aItem, .T.)
     aadd(aItem, oJson["filial"]) //filial
-    aadd(aItem, "MATRIZ") //descricao
+    aadd(aItem, cNomeFilial) //descricao
     aadd(aItem, oJson["cnpj"]) //cgc
     aadd(aItem, .F.)
 
@@ -55,13 +75,22 @@ User Function FECHAMENTODEESTOQUE()
     aadd(aParAuto, 2)
     aadd(aParAuto, 2)
     aadd(aParAuto, 2)
-
+    lMsErroAuto := .F.
     MATA280(lBat,dDate,,,,,,,, aListaFil, aParAuto,, .F., cUserName)
-
+    IF lMsErroAuto
+        MostraErro("\log_integracoes\", "FECHAESTOQUE_"+Alltrim(cEmpAnt)+"_"+Alltrim(oJson["filial"])+"_"+Dtos(ddatabase)+".txt")
+        oRest:setStatusCode(400)
+        oRest:setResponse('{"success":false,"message":"Erro ao executar fechamento de estoque automatico."}')
+        ConOut(Repl("-",80))
+        ConOut(PadC("Fechamento - Erro na Virada de Saldos",80))
+        ConOut(PadC("Encerrando Ambiente.....",80))
+        Return .T.
+    ENDIF
     ConOut(Repl("-",80))
     ConOut(PadC("Fechamento - Virada de Saldos CONCLUIDO",80))
     ConOut(PadC("Encerrando Ambiente.....",80))
 
+    /*
     cTituloEmail := "Virada de saldos"
     cMailFinAut := ""
     cMailFinAut += "<center><table border=0 width=90%><tr>"
@@ -87,4 +116,5 @@ User Function FECHAMENTODEESTOQUE()
 
     cMailFinAut += "</table><br>"
     U_ENVMAIL("josue55471@yahoo.com","","",cTituloEmail,"",cMailFinAut,.T., cServer, cEmail, cPass, cEmailFr)
-Return
+    */
+Return .T.
