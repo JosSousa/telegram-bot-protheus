@@ -11,9 +11,10 @@
 /*/{Protheus.doc} LISTAFILIAIS
 description
 @type function
-@version  
+@version  1.0.0
 @author Josue Oliveira
 @since 02/05/2026
+@email josuesousaoliveira@outlook.com
 @return variant, return_description
 /*/
 @Get("/listaFiliais")

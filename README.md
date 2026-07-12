@@ -7,6 +7,8 @@ Bot desenvolvido em Node.js para automatizar o processo de **fechamento de estoq
 # 🚀 Funcionalidades
 
 - 🔐 Controle de acesso por usuário Telegram
+- 🔐 Cadastro do Telegram ID pelo e-mail do funcionário no Protheus
+- 🔁 Troca de Telegram ID com validação por código no e-mail
 - 🏢 Listagem de empresas via API
 - 🏬 Listagem de filiais por empresa
 - 📊 Exibição do último fechamento realizado
@@ -21,7 +23,14 @@ Bot desenvolvido em Node.js para automatizar o processo de **fechamento de estoq
 
 # 🧠 Fluxo do Bot
 
-/start
+/start ou qualquer mensagem inicial
+   ↓
+Valida Telegram ID no Protheus (SRA.RA_XTELID)
+   ↓
+Se não estiver vinculado:
+   - solicita e-mail do funcionário
+   - envia código para o e-mail cadastrado no Protheus
+   - grava o Telegram ID no campo RA_XTELID
    ↓
 Seleciona Empresa
    ↓
@@ -67,7 +76,7 @@ package.json
 # Token do bot Telegram
 TELEGRAM_TOKEN=SEU_TOKEN_AQUI
 
-# IDs autorizados (separados por vírgula)
+# IDs autorizados localmente (opcional / emergência, separados por vírgula)
 TELEGRAM_ALLOWED_USERS=123456789,987654321
 
 # API Protheus - Fechamento
@@ -78,6 +87,11 @@ API_URL_EMPRESAS=http://localhost:8181/rest/empresas
 
 # API Protheus - Filiais
 API_URL_FILIAIS=http://localhost:8181/rest/listafiliais
+
+# API Protheus - Cadastro Telegram
+API_URL_TELEGRAM_USUARIO=http://localhost:8181/rest/buscaFuncionarioPorTelegramId
+API_URL_TELEGRAM_SOLICITA_CADASTRO=http://localhost:8181/rest/solicitaCadastroTelegram
+API_URL_TELEGRAM_VINCULA=http://localhost:8181/rest/vinculaTelegramFuncionario
 
 # Credenciais da API
 API_USER=usuario
@@ -90,10 +104,13 @@ API_PASSWORD=senha
 | Variável | Descrição |
 |--------|----------|
 | TELEGRAM_TOKEN | Token do bot criado no BotFather |
-| TELEGRAM_ALLOWED_USERS | IDs do Telegram autorizados a usar o bot |
+| TELEGRAM_ALLOWED_USERS | IDs do Telegram autorizados localmente, útil como fallback/admin |
 | API_URL | Endpoint de fechamento de estoque |
 | API_URL_EMPRESAS | Endpoint para listar empresas |
 | API_URL_FILIAIS | Endpoint para listar filiais |
+| API_URL_TELEGRAM_USUARIO | Endpoint para validar funcionário ativo pelo `RA_XTELID` |
+| API_URL_TELEGRAM_SOLICITA_CADASTRO | Endpoint que envia o código para o e-mail do funcionário |
+| API_URL_TELEGRAM_VINCULA | Endpoint que grava/substitui o `RA_XTELID` no SRA |
 | API_USER | Usuário de autenticação da API |
 | API_PASSWORD | Senha da API |
 
@@ -110,7 +127,8 @@ node src/index.js
 
 | Comando | Função |
 |--------|-------|
-| /start | Inicia o fluxo |
+| /start | Inicia o fluxo, mas qualquer mensagem comum também abre o menu |
+| /cadastrar | Reinicia o cadastro do Telegram ID |
 | /me | Retorna seu ID do Telegram |
 
 ---
@@ -168,6 +186,9 @@ ou
 # 🛡️ Segurança
 
 - Apenas usuários autorizados podem executar ações
+- A autorização principal vem do campo `SRA.RA_XTELID`
+- O primeiro cadastro usa código temporário enviado para o e-mail ativo no Protheus
+- O código expira em 10 minutos e permite até 3 tentativas
 - Token e credenciais protegidos via `.env`
 - `.env` não versionado (gitignore)
 

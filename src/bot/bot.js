@@ -3,13 +3,58 @@ const { TELEGRAM_TOKEN, TELEGRAM_ALLOWED_USERS } = require('../config/env');
 const { fecharEstoque } = require('../services/protheusService');
 const { listarEmpresas } = require('../services/empresaService');
 const { listarFiliais } = require('../services/filialService');
+const {
+  buscarFuncionarioPorTelegramId,
+  solicitarCodigoCadastro,
+  vincularTelegramFuncionario
+} = require('../services/telegramCadastroService');
 
 const bot = new TelegramBot(TELEGRAM_TOKEN, { polling: true });
 
 const userState = {};
+const CODIGO_CADASTRO_TTL_MS = 10 * 60 * 1000;
+const MAX_TENTATIVAS_CODIGO = 3;
 
-function usuarioAutorizado(userId) {
+function usuarioAutorizadoLocal(userId) {
   return TELEGRAM_ALLOWED_USERS.includes(userId);
+}
+
+async function buscarUsuarioAutorizado(userId) {
+  if (usuarioAutorizadoLocal(userId)) {
+    return {
+      autorizado: true,
+      origem: 'env',
+      nome: 'Usuário autorizado localmente',
+      telegramId: String(userId)
+    };
+  }
+
+  const funcionario = await buscarFuncionarioPorTelegramId(userId);
+
+  if (!funcionario) {
+    return null;
+  }
+
+  return {
+    autorizado: true,
+    origem: 'protheus',
+    ...funcionario
+  };
+}
+
+function gerarCodigoCadastro() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+function emailValido(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email || '').trim());
+}
+
+function nomeTelegram(msg) {
+  return [msg.from.first_name, msg.from.last_name]
+    .filter(Boolean)
+    .join(' ')
+    .trim();
 }
 
 function formatarData(data) {
@@ -66,50 +111,81 @@ function tecladoConfirmacao() {
   };
 }
 
+async function iniciarCadastro(msg) {
+  const chatId = msg.chat.id;
+
+  userState[chatId] = {
+    step: 'CADASTRO_EMAIL',
+    telegramId: msg.from.id
+  };
+
+  return bot.sendMessage(
+    chatId,
+    'Para liberar seu acesso, informe seu e-mail cadastrado no Protheus.'
+  );
+}
+
+async function enviarMenuInicial(msg) {
+  const chatId = msg.chat.id;
+
+  let usuario;
+
+  try {
+    usuario = await buscarUsuarioAutorizado(msg.from.id);
+  } catch (error) {
+    console.error('Erro ao validar usuário Telegram:', error.response?.data || error.message);
+    return bot.sendMessage(chatId, '❌ Erro ao validar seu acesso. Tente novamente em instantes.');
+  }
+
+  if (!usuario) {
+    await bot.sendMessage(
+      chatId,
+      `Ainda não encontrei seu Telegram vinculado no Protheus.\n\nSeu ID Telegram é: ${msg.from.id}`
+    );
+
+    return iniciarCadastro(msg);
+  }
+
+  try {
+    await bot.sendMessage(chatId, '🔎 Buscando empresas...');
+
+    const empresas = await listarEmpresas();
+
+    if (!empresas || empresas.length === 0) {
+      return bot.sendMessage(chatId, 'Nenhuma empresa encontrada.');
+    }
+
+    userState[chatId] = {
+      step: 'ASK_EMPRESA',
+      usuario
+    };
+
+    const keyboard = empresas.map((emp) => ([
+      {
+        text: `${emp.codigo} - ${emp.nome}`,
+        callback_data: `EMPRESA_${emp.codigo}`
+      }
+    ]));
+
+    return bot.sendMessage(chatId, 'Selecione a empresa:', {
+      reply_markup: {
+        inline_keyboard: keyboard
+      }
+    });
+
+  } catch (error) {
+    console.error('Erro ao buscar empresas:', error.response?.data || error.message);
+    return bot.sendMessage(chatId, '❌ Erro ao buscar empresas');
+  }
+}
+
 function startBot() {
   bot.onText(/\/me/, (msg) => {
     bot.sendMessage(msg.chat.id, `Seu ID Telegram é: ${msg.from.id}`);
   });
 
-  bot.onText(/\/start/, async (msg) => {
-    const chatId = msg.chat.id;
-
-    if (!usuarioAutorizado(msg.from.id)) {
-      return bot.sendMessage(
-        chatId,
-        `⛔ Acesso não autorizado.\n\nSeu ID Telegram é: ${msg.from.id}`
-      );
-    }
-
-    try {
-      await bot.sendMessage(chatId, '🔎 Buscando empresas...');
-
-      const empresas = await listarEmpresas();
-
-      if (!empresas || empresas.length === 0) {
-        return bot.sendMessage(chatId, 'Nenhuma empresa encontrada.');
-      }
-
-      userState[chatId] = { step: 'ASK_EMPRESA' };
-
-      const keyboard = empresas.map((emp) => ([
-        {
-          text: `${emp.codigo} - ${emp.nome}`,
-          callback_data: `EMPRESA_${emp.codigo}`
-        }
-      ]));
-
-      return bot.sendMessage(chatId, 'Selecione a empresa:', {
-        reply_markup: {
-          inline_keyboard: keyboard
-        }
-      });
-
-    } catch (error) {
-      console.error('Erro ao buscar empresas:', error.response?.data || error.message);
-      return bot.sendMessage(chatId, '❌ Erro ao buscar empresas');
-    }
-  });
+  bot.onText(/\/start/, enviarMenuInicial);
+  bot.onText(/\/cadastrar/, iniciarCadastro);
 
   bot.on('message', async (msg) => {
     const chatId = msg.chat.id;
@@ -118,7 +194,80 @@ function startBot() {
     if (!texto || texto.startsWith('/')) return;
 
     const state = userState[chatId];
-    if (!state) return;
+    if (!state) {
+      return enviarMenuInicial(msg);
+    }
+
+    if (state.step === 'CADASTRO_EMAIL') {
+      const email = texto.trim().toLowerCase();
+
+      if (!emailValido(email)) {
+        return bot.sendMessage(chatId, 'E-mail inválido. Informe o e-mail cadastrado no Protheus.');
+      }
+
+      const codigo = gerarCodigoCadastro();
+
+      try {
+        await solicitarCodigoCadastro({
+          email,
+          telegramId: msg.from.id,
+          codigo,
+          nomeTelegram: nomeTelegram(msg)
+        });
+
+        userState[chatId] = {
+          step: 'CADASTRO_CODIGO',
+          email,
+          codigo,
+          telegramId: msg.from.id,
+          tentativas: 0,
+          expiraEm: Date.now() + CODIGO_CADASTRO_TTL_MS
+        };
+
+        return bot.sendMessage(
+          chatId,
+          'Se esse e-mail estiver cadastrado e ativo no Protheus, você receberá um código. Digite o código aqui para concluir o cadastro.'
+        );
+      } catch (error) {
+        console.error('Erro ao solicitar código de cadastro:', error.response?.data || error.message);
+        return bot.sendMessage(chatId, '❌ Não consegui iniciar o cadastro agora. Tente novamente em instantes.');
+      }
+    }
+
+    if (state.step === 'CADASTRO_CODIGO') {
+      const codigoDigitado = texto.trim();
+
+      if (Date.now() > state.expiraEm) {
+        delete userState[chatId];
+        await bot.sendMessage(chatId, 'Código expirado. Vamos começar de novo.');
+        return iniciarCadastro(msg);
+      }
+
+      if (codigoDigitado !== state.codigo) {
+        state.tentativas += 1;
+
+        if (state.tentativas >= MAX_TENTATIVAS_CODIGO) {
+          delete userState[chatId];
+          return bot.sendMessage(chatId, 'Código inválido muitas vezes. Envie uma nova mensagem para reiniciar o cadastro.');
+        }
+
+        return bot.sendMessage(chatId, 'Código inválido. Confira o e-mail e tente novamente.');
+      }
+
+      try {
+        await vincularTelegramFuncionario({
+          email: state.email,
+          telegramId: msg.from.id
+        });
+
+        delete userState[chatId];
+        await bot.sendMessage(chatId, '✅ Cadastro concluído. Seu Telegram foi vinculado ao Protheus.');
+        return enviarMenuInicial(msg);
+      } catch (error) {
+        console.error('Erro ao vincular Telegram ao funcionário:', error.response?.data || error.message);
+        return bot.sendMessage(chatId, '❌ Não consegui concluir o cadastro. Tente novamente em instantes.');
+      }
+    }
 
     if (state.step === 'DIGITAR_DATA_FECHAMENTO') {
       if (!dataValidaBR(texto)) {
@@ -144,7 +293,19 @@ function startBot() {
     const userId = query.from.id;
     const action = query.data;
 
-    if (!usuarioAutorizado(userId)) {
+    let usuario;
+
+    try {
+      usuario = await buscarUsuarioAutorizado(userId);
+    } catch (error) {
+      console.error('Erro ao validar callback Telegram:', error.response?.data || error.message);
+      return bot.answerCallbackQuery(query.id, {
+        text: 'Erro ao validar acesso',
+        show_alert: true
+      });
+    }
+
+    if (!usuario) {
       return bot.answerCallbackQuery(query.id, {
         text: 'Acesso não autorizado',
         show_alert: true
@@ -155,7 +316,7 @@ function startBot() {
 
     if (!state) {
       await bot.answerCallbackQuery(query.id);
-      return bot.sendMessage(chatId, 'Sessão expirada. Envie /start para começar novamente.');
+      return bot.sendMessage(chatId, 'Sessão expirada. Envie qualquer mensagem para começar novamente.');
     }
 
     if (action === 'CANCELAR') {
@@ -214,7 +375,7 @@ function startBot() {
 
       if (!filialSelecionada) {
         await bot.answerCallbackQuery(query.id);
-        return bot.sendMessage(chatId, 'Filial não encontrada. Envie /start para tentar novamente.');
+        return bot.sendMessage(chatId, 'Filial não encontrada. Envie qualquer mensagem para tentar novamente.');
       }
 
       const proximoFechamento = calcularProximoFechamento(

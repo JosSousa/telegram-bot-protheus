@@ -1,0 +1,246 @@
+#INCLUDE "PROTHEUS.CH"
+#INCLUDE "RWMAKE.CH"
+#INCLUDE "TBICONN.CH"
+#include 'tlpp-core.th'
+#include 'tlpp-rest.th'
+#Include "RESTFul.ch"
+
+
+
+/*/{Protheus.doc} LISTAEMPRESAS
+description
+@type function
+@version  1.0.0
+@author Josue Oliveira
+@email josuesousaoliveira@outlook.com
+@since 02/05/2026
+/*/
+@Get("/buscaFuncionarioPorEmail")
+User Function BUSCAFUNCIONARIOPOREMAIL()
+    cAlias        := GetNextAlias()
+    jResponse     := JsonObject():New()
+    aJson         := {}
+    jQueryString  := Nil
+    jQueryString := oRest:getQueryRequest()
+    Local oJson := JsonObject():New()
+    oJson:FromJson(oRest:GetBodyRequest())
+    cEmail := Alltrim(oJson["email"])
+    
+    BeginSql alias cAlias
+        SELECT A.RA_FILIAL,A.RA_MAT,A.RA_NOME,A.RA_CIC,A.RA_EMAIL,A.RA_XTELID FROM %TABLE:SRA% A
+        WHERE UPPER(A.RA_EMAIL) = UPPER(%Exp:cEmail%)
+        AND A.RA_DEMISSA = ''
+        AND A.D_E_L_E_T_ = ''
+    EndSql
+
+    While (cAlias)->(!EOF())
+        Aadd(aJson,JsonObject():new())
+        nPos := Len(aJson)
+        aJson[nPos]['filial']     := Alltrim((cAlias)->RA_FILIAL)
+        aJson[nPos]['matricula']  := Alltrim((cAlias)->RA_MAT)
+        aJson[nPos]['nome']       := Alltrim((cAlias)->RA_NOME)
+        aJson[nPos]['cpf']        := Alltrim((cAlias)->RA_CIC)
+        aJson[nPos]['email']      := Alltrim((cAlias)->RA_EMAIL)
+        aJson[nPos]['telegramId'] := Alltrim((cAlias)->RA_XTELID)
+        (cAlias)->(DbSkip())
+    Enddo
+
+    (cAlias)->(DbCloseArea())
+    jResponse:set(aJson)
+    oRest:setKeyHeaderResponse('Content-Type','application/json')
+    oRest:setResponse(jResponse:toJSON())
+Return .T.
+
+/*/{Protheus.doc} BUSCAFUNCIONARIOPORTLG
+Consulta funcionario ativo pelo ID do Telegram gravado em RA_XTELID.
+@type function
+@version  1.0.0
+@author Josue Oliveira
+@since 12/07/2026
+/*/
+@Post("/buscaFuncionarioPorTelegramId")
+User Function BUSCAFUNCIONARIOPORTLG()
+    Local cAlias      := GetNextAlias()
+    Local jResponse   := JsonObject():New()
+    Local oJson       := JsonObject():New()
+    Local cTelegramId := ""
+
+    oJson:FromJson(oRest:GetBodyRequest())
+    cTelegramId := Alltrim(oJson["telegramId"])
+
+    jResponse['autorizado'] := .F.
+
+    If Empty(cTelegramId)
+        oRest:setKeyHeaderResponse('Content-Type','application/json')
+        oRest:setResponse(jResponse:toJSON())
+        Return .T.
+    EndIf
+
+    BeginSql alias cAlias
+        SELECT A.RA_FILIAL,A.RA_MAT,A.RA_NOME,A.RA_CIC,A.RA_EMAIL,A.RA_XTELID FROM %TABLE:SRA% A
+        WHERE A.RA_XTELID = %Exp:cTelegramId%
+        AND A.RA_DEMISSA = ''
+        AND A.D_E_L_E_T_ = ''
+    EndSql
+
+    If (cAlias)->(!EOF())
+        jResponse['autorizado'] := .T.
+        jResponse['filial']     := Alltrim((cAlias)->RA_FILIAL)
+        jResponse['matricula']  := Alltrim((cAlias)->RA_MAT)
+        jResponse['nome']       := Alltrim((cAlias)->RA_NOME)
+        jResponse['cpf']        := Alltrim((cAlias)->RA_CIC)
+        jResponse['email']      := Alltrim((cAlias)->RA_EMAIL)
+        jResponse['telegramId'] := Alltrim((cAlias)->RA_XTELID)
+    EndIf
+
+    (cAlias)->(DbCloseArea())
+
+    oRest:setKeyHeaderResponse('Content-Type','application/json')
+    oRest:setResponse(jResponse:toJSON())
+Return .T.
+
+/*/{Protheus.doc} SOLICITACADASTROTELEGRAM
+Envia codigo de confirmacao para o e-mail corporativo do funcionario ativo.
+@type function
+@version  1.0.0
+@author Josue Oliveira
+@since 12/07/2026
+/*/
+@Post("/solicitaCadastroTelegram")
+User Function SOLICITACADASTROTELEGRAM()
+    Local cAlias        := GetNextAlias()
+    Local jResponse     := JsonObject():New()
+    Local oJson         := JsonObject():New()
+    Local cEmailDest    := ""
+    Local cEmailSra     := ""
+    Local cCodigo       := ""
+    Local cTelegramId   := ""
+    Local cNomeTelegram := ""
+    Local cNomeFunc     := ""
+    Local cServer       := Alltrim(GetNewPar("MV_ZSERVKI"," "))
+    Local cEmail        := Alltrim(GetNewPar("MV_ZWORKFL"," "))
+    Local cPass         := Alltrim(GetNewPar("MV_ZWORKPA"," "))
+    Local cEmailFr      := Alltrim(GetNewPar("MV_ZWFFROM"," "))
+    Local cTituloEmail  := "Codigo de acesso ao bot Telegram"
+    Local cMailCodigo   := ""
+
+    oJson:FromJson(oRest:GetBodyRequest())
+    cEmailDest    := Lower(Alltrim(oJson["email"]))
+    cCodigo       := Alltrim(oJson["codigo"])
+    cTelegramId   := Alltrim(oJson["telegramId"])
+    cNomeTelegram := Alltrim(oJson["nomeTelegram"])
+
+    jResponse['success'] := .T.
+    jResponse['message'] := "Se o e-mail estiver cadastrado, o codigo sera enviado."
+
+    If Empty(cEmailDest) .Or. Empty(cCodigo) .Or. Empty(cTelegramId)
+        oRest:setKeyHeaderResponse('Content-Type','application/json')
+        oRest:setResponse(jResponse:toJSON())
+        Return .T.
+    EndIf
+
+    BeginSql alias cAlias
+        SELECT A.RA_NOME,A.RA_EMAIL FROM %TABLE:SRA% A
+        WHERE UPPER(A.RA_EMAIL) = UPPER(%Exp:cEmailDest%)
+        AND A.RA_DEMISSA = ''
+        AND A.D_E_L_E_T_ = ''
+    EndSql
+
+    If (cAlias)->(!EOF())
+        cNomeFunc := Alltrim((cAlias)->RA_NOME)
+        cEmailSra := Alltrim((cAlias)->RA_EMAIL)
+
+        cMailCodigo := ""
+        cMailCodigo += "<font face='verdana,arial' size='2'>"
+        cMailCodigo += "Ola, " + cNomeFunc + ".<br><br>"
+        cMailCodigo += "Foi solicitado o vinculo do seu usuario Protheus com o Telegram.<br>"
+        cMailCodigo += "ID Telegram: <b>" + cTelegramId + "</b><br>"
+        If !Empty(cNomeTelegram)
+            cMailCodigo += "Nome no Telegram: <b>" + cNomeTelegram + "</b><br>"
+        EndIf
+        cMailCodigo += "<br>Seu codigo de confirmacao e: <b>" + cCodigo + "</b><br><br>"
+        cMailCodigo += "Se voce nao solicitou esse cadastro, ignore este e-mail."
+        cMailCodigo += "</font>"
+
+        U_ENVMAIL(cEmailSra,"","",cTituloEmail,"",cMailCodigo,.T., cServer, cEmail, cPass, cEmailFr)
+    EndIf
+
+    (cAlias)->(DbCloseArea())
+
+    oRest:setKeyHeaderResponse('Content-Type','application/json')
+    oRest:setResponse(jResponse:toJSON())
+Return .T.
+
+/*/{Protheus.doc} VINCULATELEGRAMFUNC
+Grava ou substitui o RA_XTELID do funcionario depois da validacao do codigo pelo bot.
+@type function
+@version  1.0.0
+@author Josue Oliveira
+@since 12/07/2026
+/*/
+@Post("/vinculaTelegramFuncionario")
+User Function VINCULATELEGRAMFUNC()
+    Local cAlias      := GetNextAlias()
+    Local jResponse   := JsonObject():New()
+    Local oJson       := JsonObject():New()
+    Local cEmail      := ""
+    Local cTelegramId := ""
+    Local cTelegramAnt:= ""
+    Local cMatricula  := ""
+    Local cNome       := ""
+    Local nRecno      := 0
+
+    oJson:FromJson(oRest:GetBodyRequest())
+    cEmail      := Lower(Alltrim(oJson["email"]))
+    cTelegramId := Alltrim(oJson["telegramId"])
+
+    jResponse['success'] := .F.
+    jResponse['message'] := "Funcionario nao encontrado."
+
+    If Empty(cEmail) .Or. Empty(cTelegramId)
+        jResponse['message'] := "E-mail e Telegram ID sao obrigatorios."
+        oRest:setKeyHeaderResponse('Content-Type','application/json')
+        oRest:setResponse(jResponse:toJSON())
+        Return .T.
+    EndIf
+
+    BeginSql alias cAlias
+        SELECT A.R_E_C_N_O_ RECNO,A.RA_MAT,A.RA_NOME,A.RA_XTELID FROM %TABLE:SRA% A
+        WHERE UPPER(A.RA_EMAIL) = UPPER(%Exp:cEmail%)
+        AND A.RA_DEMISSA = ''
+        AND A.D_E_L_E_T_ = ''
+    EndSql
+
+    If (cAlias)->(!EOF())
+        nRecno       := (cAlias)->RECNO
+        cMatricula   := Alltrim((cAlias)->RA_MAT)
+        cNome        := Alltrim((cAlias)->RA_NOME)
+        cTelegramAnt := Alltrim((cAlias)->RA_XTELID)
+    EndIf
+
+    (cAlias)->(DbCloseArea())
+
+    If nRecno > 0
+        DbSelectArea("SRA")
+        SRA->(DbGoto(nRecno))
+
+        If RecLock("SRA", .F.)
+            SRA->RA_XTELID := cTelegramId
+            SRA->(MsUnlock())
+
+            jResponse['success']    := .T.
+            jResponse['message']    := "Telegram vinculado com sucesso."
+            jResponse['matricula']  := cMatricula
+            jResponse['nome']       := cNome
+            jResponse['telegramId'] := cTelegramId
+
+            ConOut("Telegram vinculado ao funcionario " + cMatricula + " - " + cNome)
+            ConOut("Telegram anterior: " + cTelegramAnt + " | Telegram novo: " + cTelegramId)
+        Else
+            jResponse['message'] := "Nao foi possivel bloquear o registro do funcionario."
+        EndIf
+    EndIf
+
+    oRest:setKeyHeaderResponse('Content-Type','application/json')
+    oRest:setResponse(jResponse:toJSON())
+Return .T.
