@@ -9,6 +9,9 @@ Bot desenvolvido em Node.js para automatizar o processo de **fechamento de estoq
 - 🔐 Controle de acesso por usuário Telegram
 - 🔐 Cadastro do Telegram ID pelo e-mail do funcionário no Protheus
 - 🔁 Troca de Telegram ID com validação por código no e-mail
+- 🧭 Menu de funcionalidades após validação do usuário
+- ❌ Cancelamento do processo atual a qualquer momento antes da confirmação final
+- 🚪 Finalização do chat iniciado
 - 🏢 Listagem de empresas via API
 - 🏬 Listagem de filiais por empresa
 - 📊 Exibição do último fechamento realizado
@@ -32,6 +35,10 @@ Se não estiver vinculado:
    - envia código para o e-mail cadastrado no Protheus
    - grava o Telegram ID no campo RA_XTELID
    ↓
+Menu de funcionalidades
+   ↓
+Seleciona Fechamento de Estoque
+   ↓
 Seleciona Empresa
    ↓
 Seleciona Filial
@@ -46,6 +53,8 @@ Confirma ou altera data
 Dispara fechamento (assíncrono)
    ↓
 Recebe notificação no mesmo chat ao finalizar
+   ↓
+Retorna ao menu de funcionalidades
 
 ---
 
@@ -129,7 +138,12 @@ node src/index.js
 |--------|-------|
 | /start | Inicia o fluxo, mas qualquer mensagem comum também abre o menu |
 | /cadastrar | Reinicia o cadastro do Telegram ID |
+| /cancelar | Cancela o processo atual e retorna ao menu, quando o usuário já está validado |
+| /sair | Finaliza o chat iniciado |
+| /finalizar | Finaliza o chat iniciado |
 | /me | Retorna seu ID do Telegram |
+
+Também é possível digitar `cancelar`, `sair`, `finalizar`, `fim` ou `encerrar` durante a conversa.
 
 ---
 
@@ -157,6 +171,8 @@ O fechamento é executado em **background**, permitindo:
 - iniciar múltiplos processos
 - não travar o bot
 - notificar o usuário ao finalizar
+
+Depois que o fechamento é confirmado e enviado ao Protheus, o cancelamento pelo Telegram não interrompe a rotina já disparada.
 
 ---
 
